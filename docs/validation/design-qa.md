@@ -13,6 +13,29 @@
 
 同名截图和报告可被后续验收覆盖，不代表不可变历史快照。此次文档整理没有重新截图或执行界面验收。
 
+## 2026-10-18：设置 GitHub 图标与 README 功能预览
+
+使用本次生产前端、Chrome 155.0.8059.84 和内存虚构预览资料复核。设置页在浅色／深色、
+1488×1056／1180×760 四组窗口下完成更新区域验收，12 条检查通过，浏览器错误为 0。
+已查看四组截图：GitHub 图标位于更新按钮之后，未显示完整网址，图标、按钮及底部操作未遮挡或溢出。
+悬停及键盘聚焦提示、Tab 到达和 Enter 激活通过；测试拦截链接跳转，没有访问 GitHub。
+更新不可用、检查及下载期间的入口可用性另由前端测试检查。
+
+- [设置页浅色最小窗口](../screenshots/react-ant-design/updates-light-1180.png)
+- [设置页深色标准窗口](../screenshots/react-ant-design/updates-dark-1488.png)
+- [更新区域验收报告](../updates-ui-qa.json)
+
+README 只使用本次新采集的四张浅色功能图，已逐张查看：
+
+- [按需选表与一对多](../screenshots/react-ant-design/readme-scope-light.png)：显示来源、三个目标库、已选表及结构细项。
+- [差异与保存／执行](../screenshots/react-ant-design/readme-diff-light.png)：显示目标差异、具体变更及两种保存／执行入口。
+- [记录与回滚脚本](../screenshots/react-ant-design/readme-record-rollback-light.png)：显示记录范围、所属版本、脚本页签和回滚预览入口。
+- [版本归档](../screenshots/react-ant-design/readme-version-light.png)：显示版本说明、两条关联记录、各自执行状态及版本脚本导出入口。
+
+[README 图采集报告](../readme-preview-ui-qa.json)记录四张图片采集通过，浏览器错误为 0。
+上述均为虚构界面演示，不证明真实数据库同步、回滚、系统浏览器打开或安装升级通过。
+截图和 JSON 使用脚本的固定路径，后续运行可能覆盖。
+
 ## 2026-10-18：0.1.1 发布前界面复核
 
 使用本次生产前端重跑完整浏览器 132 项、导航浅深 2 组、关联交互 12 项、动效浅深 2 组及

@@ -31,13 +31,6 @@
   ):active {
   translate: 0 1px;
 }
-.repository-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--primary);
-  overflow-wrap: anywhere;
-}
 .repository-link:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;

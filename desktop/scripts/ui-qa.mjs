@@ -15,6 +15,7 @@ import { build } from 'esbuild';
 import { performanceQA } from './performance-qa.mjs';
 import { recordConfirmationQA } from './record-confirmation-qa.mjs';
 import { updatesQA } from './updates-qa.mjs';
+import { readmePreviewQA } from './readme-preview-qa.mjs';
 const require = createRequire(import.meta.url);
 const desktop = path.resolve(import.meta.dirname, '..');
 const repo = path.resolve(desktop, '..');
@@ -1729,6 +1730,10 @@ async function browserQA() {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
     browser = await chromium.launch({ headless: true, executablePath });
+    if (process.argv.includes('--readme-preview')) {
+      await readmePreviewQA(browser, { report, observe, shot });
+      return;
+    }
     if (process.argv.includes('--navigation')) {
       await navigationQA(browser, { desktop, report, observe, shot, modalSettled });
       return;
@@ -2277,23 +2282,25 @@ try {
                     ? 'multi-database-ui-qa.json'
                     : process.argv.includes('--updates')
                       ? 'updates-ui-qa.json'
-                      : process.argv.includes('--record-confirmation')
-                        ? 'record-confirmation-ui-qa.json'
-                        : process.argv.includes('--connection-form')
-                          ? 'connection-form-ui-qa.json'
-                          : process.argv.includes('--reduced-motion')
-                            ? 'reduced-motion-ui-qa.json'
-                            : process.argv.includes('--performance')
-                              ? 'performance-ui-qa.json'
-                              : process.argv.includes('--tree-organization')
-                                ? 'tree-organization-qa.json'
-                                : process.argv.includes('--context-feedback')
-                                  ? 'context-feedback-qa.json'
-                                  : process.argv.includes('--sync-modes')
-                                    ? 'sync-mode-ui-qa.json'
-                                    : process.argv.includes('--diff-scroll')
-                                      ? 'diff-scroll-ui-qa.json'
-                                      : 'react-ui-qa.json',
+                      : process.argv.includes('--readme-preview')
+                        ? 'readme-preview-ui-qa.json'
+                        : process.argv.includes('--record-confirmation')
+                          ? 'record-confirmation-ui-qa.json'
+                          : process.argv.includes('--connection-form')
+                            ? 'connection-form-ui-qa.json'
+                            : process.argv.includes('--reduced-motion')
+                              ? 'reduced-motion-ui-qa.json'
+                              : process.argv.includes('--performance')
+                                ? 'performance-ui-qa.json'
+                                : process.argv.includes('--tree-organization')
+                                  ? 'tree-organization-qa.json'
+                                  : process.argv.includes('--context-feedback')
+                                    ? 'context-feedback-qa.json'
+                                    : process.argv.includes('--sync-modes')
+                                      ? 'sync-mode-ui-qa.json'
+                                      : process.argv.includes('--diff-scroll')
+                                        ? 'diff-scroll-ui-qa.json'
+                                        : 'react-ui-qa.json',
         ),
     JSON.stringify(report, null, 2) + '\n',
   );

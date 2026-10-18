@@ -1,0 +1,11 @@
+{
+  "browser": [
+    {
+      "check": "readme-selected-tables-multiple-targets-scripts-rollback-version-light",
+      "passed": true,
+      "screenshots": 4,
+      "scope": "normal fictional browser preview; no real database, execution or rollback"
+    }
+  ],
+  "errors": []
+}

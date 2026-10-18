@@ -71,6 +71,15 @@ describe('update interface', () => {
     await act(async () => resolve(initial));
     expect(screen.getByText(/新版本：0.2.0/)).toBeTruthy();
     expect(screen.getByRole('button', { name: '下载更新' }).hasAttribute('disabled')).toBe(false);
+    for (const [revision, status] of [
+      [3, 'checking'],
+      [4, 'downloading'],
+    ] as const) {
+      event({ ...initial, revision, status, message: '正在更新' });
+      expect(screen.getByRole('link', { name: '打开 GitHub 仓库' }).hasAttribute('disabled')).toBe(
+        false,
+      );
+    }
     cleanup();
     expect(bridge.listeners.size).toBe(0);
   });
@@ -105,5 +114,8 @@ describe('update interface', () => {
     await screen.findByText('当前运行方式不支持自动更新');
     for (const name of ['检查更新', '下载更新', '重启安装'])
       expect(screen.getByRole('button', { name }).hasAttribute('disabled')).toBe(true);
+    const repository = screen.getByRole('link', { name: '打开 GitHub 仓库' });
+    expect(repository.getAttribute('href')).toBe('https://github.com/zhangxiaowei6/db-aligner');
+    expect(repository.hasAttribute('disabled')).toBe(false);
   });
 });

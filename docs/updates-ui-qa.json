@@ -9,6 +9,11 @@
       "hitFooter": true
     },
     {
+      "check": "repository-icon-keyboard-and-layout-light-1488",
+      "passed": true,
+      "scope": "fixed repository link; keyboard activation intercepted without network"
+    },
+    {
       "check": "update-download-and-cancel-light-1488",
       "passed": true,
       "scope": "fictional preview; no network or installer"
@@ -20,6 +25,11 @@
       "footerBottom": 760,
       "windowHeight": 760,
       "hitFooter": true
+    },
+    {
+      "check": "repository-icon-keyboard-and-layout-light-1180",
+      "passed": true,
+      "scope": "fixed repository link; keyboard activation intercepted without network"
     },
     {
       "check": "update-download-and-cancel-light-1180",
@@ -35,6 +45,11 @@
       "hitFooter": true
     },
     {
+      "check": "repository-icon-keyboard-and-layout-dark-1488",
+      "passed": true,
+      "scope": "fixed repository link; keyboard activation intercepted without network"
+    },
+    {
       "check": "update-download-and-cancel-dark-1488",
       "passed": true,
       "scope": "fictional preview; no network or installer"
@@ -48,11 +63,15 @@
       "hitFooter": true
     },
     {
+      "check": "repository-icon-keyboard-and-layout-dark-1180",
+      "passed": true,
+      "scope": "fixed repository link; keyboard activation intercepted without network"
+    },
+    {
       "check": "update-download-and-cancel-dark-1180",
       "passed": true,
       "scope": "fictional preview; no network or installer"
     }
   ],
-  "desktop": [],
   "errors": []
 }

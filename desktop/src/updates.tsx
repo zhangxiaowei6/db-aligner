@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Alert, App, Progress, Space } from 'antd';
 import { api, onEvent } from './api';
 import { AsyncButton } from './components/AsyncButton';
+import { RepositoryLink } from './components/RepositoryLink';
 import type { UpdateState } from './types';
 import { version } from '../package.json';
 
@@ -111,6 +112,7 @@ export function UpdateSection() {
         <AsyncButton type="primary" disabled={state.status !== 'downloaded'} onClick={install}>
           重启安装
         </AsyncButton>
+        <RepositoryLink />
       </Space>
       <p className="hint">
         仅检查正式版本，确认后下载并安装。检查与下载会访问 GitHub，不上传连接、密码、SQL
