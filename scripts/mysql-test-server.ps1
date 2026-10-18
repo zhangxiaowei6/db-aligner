@@ -6,13 +6,14 @@ $taskTools=Join-Path $taskRoot '.tools/mysql-test'
 $taskBase=Join-Path $taskTools $Version
 New-Item -ItemType Directory -Force -Path $taskBase | Out-Null
 $taskBinary=Join-Path $taskBase "mysql-$Version-winx64"
+$taskDownload = (Get-Content -Raw -LiteralPath "$PSScriptRoot/tool-downloads.json" | ConvertFrom-Json)."mysql-$Version"
+if ($env:GITHUB_ACTIONS -eq 'true' -or !(Test-Path "$taskBinary/bin/mysqld.exe")) {
+ $taskZip = Get-DBAlignerVerifiedArchive (Join-Path $taskBase 'server.zip') $taskDownload.url $taskDownload.sha256
+}
 if (!(Test-Path "$taskBinary/bin/mysqld.exe")) {
- $taskZip=Join-Path $taskBase 'server.zip'
- $taskUrl="https://cdn.mysql.com/archives/mysql-$($Version.Substring(0,3))/mysql-$Version-winx64.zip"
- if (!(Test-Path $taskZip)) { Invoke-WebRequest $taskUrl -OutFile $taskZip }
  Expand-Archive -LiteralPath $taskZip -DestinationPath $taskBase -Force
  $taskHash=Get-DBAlignerHash $taskZip SHA256
- [IO.File]::WriteAllText((Join-Path $taskBase 'download.json'),(@{url=$taskUrl;sha256=$taskHash}|ConvertTo-Json))
+ [IO.File]::WriteAllText((Join-Path $taskBase 'download.json'),(@{url=$taskDownload.url;sha256=$taskHash}|ConvertTo-Json))
 }
 $taskData=Join-Path $taskBase 'data'
 if (!(Test-Path "$taskData/mysql")) {

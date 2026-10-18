@@ -1,5 +1,6 @@
-﻿param([ValidateRange(1024,65535)][int]$Port=33917)
+param([ValidateRange(1024,65535)][int]$Port=33917)
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot/common.ps1"
 $taskRoot=Split-Path -Parent $PSScriptRoot
 $taskBase=Join-Path $taskRoot '.tools/postgresql-test/17.11'
 New-Item -ItemType Directory -Force -Path $taskBase | Out-Null
@@ -16,12 +17,11 @@ foreach ($taskDriverFile in $taskDriver.files) {
   if ((Get-FileHash -LiteralPath $taskDriverPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $taskDriverFile.sha256) { throw '已有 JDBC 测试制品摘要不符' }
 }
 $taskBin=Join-Path $taskBase 'pgsql/bin'
+$taskDownload = (Get-Content -Raw -LiteralPath "$PSScriptRoot/tool-downloads.json" | ConvertFrom-Json).'postgresql-17.11'
+if ($env:GITHUB_ACTIONS -eq 'true' -or !(Test-Path -LiteralPath "$taskBin/pg_ctl.exe")) {
+  $taskZip = Get-DBAlignerVerifiedArchive (Join-Path $taskBase 'server.zip') $taskDownload.url $taskDownload.sha256
+}
 if (!(Test-Path -LiteralPath "$taskBin/pg_ctl.exe")) {
-  $taskZip=Join-Path $taskBase 'server.zip'
-  if (!(Test-Path -LiteralPath $taskZip)) {
-    Invoke-WebRequest 'https://sbp.enterprisedb.com/getfile.jsp?fileid=1260616' -OutFile "$taskZip.part"
-    Move-Item -LiteralPath "$taskZip.part" -Destination $taskZip
-  }
   Expand-Archive -LiteralPath $taskZip -DestinationPath $taskBase -Force
   $taskDownload = Get-FileHash -LiteralPath $taskZip -Algorithm SHA256 | Select-Object Algorithm,Hash | ConvertTo-Json
   [IO.File]::WriteAllText("$taskBase/download.json", $taskDownload, [Text.UTF8Encoding]::new($false))

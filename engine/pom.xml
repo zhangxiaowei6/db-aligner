@@ -15,4 +15,8 @@
   <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-jar-plugin</artifactId><version>3.4.2</version><configuration><archive><manifest><mainClass>io.dbaligner.EngineMain</mainClass></manifest></archive></configuration></plugin>
   <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-dependency-plugin</artifactId><version>3.8.1</version><executions><execution><id>runtime</id><phase>package</phase><goals><goal>copy-dependencies</goal></goals><configuration><outputDirectory>${project.build.directory}/lib</outputDirectory><includeScope>runtime</includeScope></configuration></execution></executions></plugin>
  </plugins></build>
+ <profiles><profile><id>ci-integration</id><build><plugins><plugin>
+  <groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
+  <configuration><failIfNoTests>true</failIfNoTests><includes><include>**/*IntegrationTest.java</include></includes></configuration>
+ </plugin></plugins></build></profile></profiles>
 </project>

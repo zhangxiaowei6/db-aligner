@@ -5,18 +5,61 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      level:
+        description: quick 仅默认检查；full 完整打包及验收（也用于刷新主分支缓存）
+        type: choice
+        options: [quick, full]
+        default: full
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
+defaults:
+  run:
+    shell: pwsh
 jobs:
-  checks:
+  toolchain:
+    if: github.event_name == 'workflow_dispatch' && inputs.level == 'full'
     runs-on: windows-2022
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: pwsh
+    timeout-minutes: 10
+    outputs:
+      node-version: ${{ steps.tools.outputs.node-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: tools
+        uses: ./.github/actions/freeze-tools
+  frontend:
+    if: github.event_name != 'workflow_dispatch' || inputs.level != 'full'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+      - run: ./scripts/ci/checks.ps1 -Lane frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-test-report-${{ github.run_attempt }}
+          path: .tools/ci/frontend-tests.json
+          include-hidden-files: true
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-checks-${{ github.run_attempt }}
+          path: .tools/ci/checks/frontend.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+  java:
+    if: github.event_name != 'workflow_dispatch' || inputs.level != 'full'
+    runs-on: windows-2022
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,60 +67,85 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-      - uses: actions/cache@v4
-        with:
-          path: |
-            .tools/npm-cache
-            .tools/m2
-          key: windows-dependencies-${{ hashFiles('package-lock.json', 'engine/pom.xml') }}
-      - run: npm ci
-      - run: npm run bootstrap
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run release:check
-      - run: npm run build
-      - name: MySQL 与 PostgreSQL 完整预览交互
-        run: npm run qa:ui -w desktop -- --multi-database
-      - name: 完整构建无更新签名的 Tauri 安装包
-        if: github.event_name != 'pull_request'
-        run: npm run dist:unsigned
-      - name: 两种数据库隔离真库与打包客户端验收
-        if: github.event_name != 'pull_request'
-        run: |
-          ./scripts/mysql-test-server.ps1 -Version 5.7.44 -Port 33957
-          ./scripts/mysql-test-server.ps1 -Version 8.0.45 -Port 33980
-          ./scripts/mysql-test-server.ps1 -Version 8.4.8 -Port 33984
-          ./scripts/postgresql-test-server.ps1 -Port 33917
-          ./scripts/mvn.ps1 test '-Ddbaligner.mysql.versions=5.7.44,8.0.45,8.4.8' '-Ddbaligner.postgresql.test=true' '-Ddbaligner.native.smoke=true'
-          if ($LASTEXITCODE -ne 0) { throw '隔离真库或打包客户端验收失败' }
-      - name: 停止项目 MySQL 隔离实例
-        if: always() && github.event_name != 'pull_request'
-        run: ./scripts/mysql-test-stop.ps1
-      - name: 停止项目 PostgreSQL 隔离实例
-        if: always() && github.event_name != 'pull_request'
-        run: ./scripts/postgresql-test-stop.ps1
+      - uses: ./.github/actions/setup-java
+      - run: ./scripts/ci/checks.ps1 -Lane java
       - uses: actions/upload-artifact@v4
-        if: github.event_name != 'pull_request'
         with:
-          name: DBAligner-windows-x64-unsigned-${{ github.sha }}
+          name: java-checks-${{ github.run_attempt }}
+          path: .tools/ci/checks/java.json
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-          path: |
-            release/DBAligner-Setup-*-win-x64.exe
-            release/DBAligner-*-win-x64.zip
-            release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
-        if: success() && github.event_name != 'pull_request'
+        if: always()
         with:
-          name: DBAligner-validation-${{ github.sha }}
+          name: java-default-reports-${{ github.run_attempt }}
+          path: engine/target/surefire-reports/TEST-*.xml
+          retention-days: 14
+  defaults:
+    needs: toolchain
+    if: github.event_name == 'workflow_dispatch' && inputs.level == 'full'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: ${{ needs.toolchain.outputs.node-version }}
+      - uses: ./.github/actions/setup-java
+        with:
+          toolchain-artifact: toolchain-${{ github.run_attempt }}
+      - run: ./scripts/ci/checks.ps1 -Lane all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: default-checks-${{ github.run_attempt }}
+          path: .tools/ci/checks/*.json
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14
-          path: |
-            docs/multi-database-ui-qa.json
-            docs/native-client-smoke-result.json
-            docs/postgresql-native-client-smoke.json
-            docs/postgresql-native-client-cached-smoke.json
-            docs/screenshots/react-ant-design/multi-db-*.png
+  full:
+    needs: toolchain
+    if: github.event_name == 'workflow_dispatch' && inputs.level == 'full'
+    uses: ./.github/workflows/full.yml
+    with:
+      signed: false
+      node-version: ${{ needs.toolchain.outputs.node-version }}
+      toolchain-artifact: toolchain-${{ github.run_attempt }}
+  checks:
+    if: always()
+    needs: [frontend, java, defaults, full]
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 必需检查汇总
+        env:
+          FRONTEND_RESULT: ${{ needs.frontend.result }}
+          JAVA_RESULT: ${{ needs.java.result }}
+          DEFAULT_RESULT: ${{ needs.defaults.result }}
+          FULL_RESULT: ${{ needs.full.result }}
+          IS_FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.level == 'full' }}
+        run: node scripts/ci/evidence.mjs gate
+      - uses: actions/download-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          pattern: '*-checks-${{ github.run_attempt }}'
+          path: .tools/ci/checks
+          merge-multiple: true
+      - run: node scripts/ci/evidence.mjs aggregate
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        with:
+          name: ci-proof-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .tools/ci/proof/proof.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14

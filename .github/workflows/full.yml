@@ -1,0 +1,134 @@
+name: Windows 完整构建与验收
+on:
+  workflow_call:
+    inputs:
+      signed:
+        type: boolean
+        required: true
+      release-tag:
+        type: string
+        default: ''
+      node-version:
+        type: string
+        required: true
+      toolchain-artifact:
+        type: string
+        required: true
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY:
+        required: false
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD:
+        required: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_TAG: ${{ inputs.release-tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 验证手动签名入口
+        if: inputs.signed && github.event_name == 'workflow_dispatch'
+        run: |
+          if ($env:GITHUB_REF -ne 'refs/heads/master') { throw '手动签名验收只允许 master' }
+      - name: 清除当前运行要生成的旧验收报告
+        run: |
+          @('docs/multi-database-ui-qa.json', 'docs/native-client-smoke-result.json', 'docs/postgresql-native-client-smoke.json', 'docs/postgresql-native-client-cached-smoke.json') | ForEach-Object {
+            if (Test-Path -LiteralPath $_) { Remove-Item -LiteralPath $_ -Force }
+          }
+          Get-ChildItem -Path 'docs/screenshots/react-ant-design/multi-db-*.png' -ErrorAction SilentlyContinue | Remove-Item -Force
+      - uses: ./.github/actions/setup-node
+        with:
+          node-version: ${{ inputs.node-version }}
+      - uses: ./.github/actions/setup-java
+        with:
+          toolchain-artifact: ${{ inputs.toolchain-artifact }}
+      - run: npm run release:check
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          shared-key: windows-x64-release-v2
+          add-job-id-key: 'false'
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'false'
+      - name: 完整构建无更新签名安装包
+        if: ${{ !inputs.signed }}
+        run: npm run ci:dist:unsigned
+      - name: 完整构建并生成 Tauri 更新签名
+        if: inputs.signed
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY) -or [string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw '缺少更新签名密钥或密码' }
+          npm run ci:dist
+          if ($LASTEXITCODE -ne 0) { throw '正式构建失败' }
+      - name: MySQL 与 PostgreSQL 完整预览交互
+        run: npm run qa:ui -w desktop -- --multi-database
+      - id: media
+        name: 数据库安装介质摘要
+        run: |
+          $taskMedia = Get-Content -Raw scripts/tool-downloads.json | ConvertFrom-Json
+          "mysql57=$($taskMedia.'mysql-5.7.44'.sha256)" >> $env:GITHUB_OUTPUT
+          "mysql80=$($taskMedia.'mysql-8.0.45'.sha256)" >> $env:GITHUB_OUTPUT
+          "mysql84=$($taskMedia.'mysql-8.4.8'.sha256)" >> $env:GITHUB_OUTPUT
+          "postgresql=$($taskMedia.'postgresql-17.11'.sha256)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: .tools/mysql-test/5.7.44/server.zip
+          key: mysql-zip-5.7.44-${{ steps.media.outputs.mysql57 }}
+      - uses: actions/cache@v4
+        with:
+          path: .tools/mysql-test/8.0.45/server.zip
+          key: mysql-zip-8.0.45-${{ steps.media.outputs.mysql80 }}
+      - uses: actions/cache@v4
+        with:
+          path: .tools/mysql-test/8.4.8/server.zip
+          key: mysql-zip-8.4.8-${{ steps.media.outputs.mysql84 }}
+      - uses: actions/cache@v4
+        with:
+          path: .tools/postgresql-test/17.11/server.zip
+          key: postgresql-zip-17.11-${{ steps.media.outputs.postgresql }}
+      - name: 三版本 MySQL、PostgreSQL 与打包客户端验收
+        run: ./scripts/ci/integration.ps1
+      - name: 取消或失败时停止 MySQL
+        if: always()
+        run: ./scripts/mysql-test-stop.ps1
+      - name: 取消或失败时停止 PostgreSQL
+        if: always()
+        run: ./scripts/postgresql-test-stop.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.signed && 'release-files' || 'unsigned-files' }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            release/DBAligner-Setup-*-win-x64.exe
+            release/DBAligner-Setup-*-win-x64.exe.sig
+            release/latest.json
+            release/DBAligner-*-win-x64.zip
+            release/SHA256SUMS.txt
+            release/RELEASE_NOTES.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ inputs.signed && 'release-validation' || 'unsigned-validation' }}
+          retention-days: 14
+          path: |
+            engine/target/surefire-reports/TEST-*.xml
+            docs/multi-database-ui-qa.json
+            docs/native-client-smoke-result.json
+            docs/postgresql-native-client-smoke.json
+            docs/postgresql-native-client-cached-smoke.json
+            docs/screenshots/react-ant-design/multi-db-*.png

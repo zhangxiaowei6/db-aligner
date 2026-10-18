@@ -1,0 +1,25 @@
+name: Project Node and npm cache
+description: Prepare Node 24 and the project npm download cache
+inputs:
+  node-version:
+    description: Exact Node version resolved by the current workflow, or Node 24
+    default: '24'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+    - id: versions
+      shell: pwsh
+      run: |
+        $taskNode = node -p 'process.versions.node.split(".")[0]'
+        $taskNpm = (npm --version).Split('.')[0]
+        "key=${{ runner.os }}-node-$taskNode-npm-$taskNpm" >> $env:GITHUB_OUTPUT
+    - uses: actions/cache@v4
+      with:
+        path: .tools/npm-cache
+        key: npm-v2-${{ steps.versions.outputs.key }}-${{ hashFiles('package-lock.json') }}
+        restore-keys: npm-v2-${{ steps.versions.outputs.key }}-
+    - shell: pwsh
+      run: npm ci

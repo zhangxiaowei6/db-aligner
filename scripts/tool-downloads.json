@@ -1,0 +1,18 @@
+{
+  "mysql-5.7.44": {
+    "url": "https://cdn.mysql.com/archives/mysql-5.7/mysql-5.7.44-winx64.zip",
+    "sha256": "aed661fe8120254a1dc30f5a4d5de346681922f4847cf025e2d4084eca78e70e"
+  },
+  "mysql-8.0.45": {
+    "url": "https://cdn.mysql.com/archives/mysql-8.0/mysql-8.0.45-winx64.zip",
+    "sha256": "3de8effe49cd427942ade672d5f8b3517751e1df52a915b038790a9e093cb150"
+  },
+  "mysql-8.4.8": {
+    "url": "https://cdn.mysql.com/archives/mysql-8.4/mysql-8.4.8-winx64.zip",
+    "sha256": "53685bb61a1efc5ecc1b35c1b6bd0d30ba799f4943a1ef2c34df464f5a774c7f"
+  },
+  "postgresql-17.11": {
+    "url": "https://sbp.enterprisedb.com/getfile.jsp?fileid=1260616",
+    "sha256": "80379b2c04d51c30225532e0ae04509899141e9957ed096fe749d7fd9df8f82f"
+  }
+}

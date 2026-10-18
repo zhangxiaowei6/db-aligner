@@ -58,6 +58,8 @@ npm run dist
 
 两条根命令依次构建引擎、前端、运行时、许可、release 模式 Tauri 宿主及 NSIS，再整理便携包和摘要；无签名命令以 `release:files -- -Unsigned` 完成整理。单独运行桌面工作区打包不会重新构建全部资源。
 
+两条命令共用 `scripts/dist.ps1`，保留默认 Java 测试，并逐阶段记录耗时。GitHub Actions 使用根目录 `npm run ci:dist`／`npm run ci:dist:unsigned` 执行相同的完整构建链，仅把默认测试移交给独立的必需检查任务；这两个入口在非 GitHub Actions 环境拒绝运行。CI 构建任务单独成功不代表完整验收成功，也不允许单独创建发布草稿。
+
 便携包压缩前，脚本仅将暂存副本中超出 ZIP 支持范围（1980～2107 年）的修改时间调整到边界，保留文件内容与依赖源文件。若本次完整构建已完成前序阶段，仅发布资料整理失败，修复原因后可运行 `npm run release:files -- -Unsigned` 重试无签名整理；源码或构建资源变化后应重新完整构建。
 
 签名构建读取 `TAURI_SIGNING_PRIVATE_KEY` 和 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`；本地脚本也识别忽略目录 `.tools/tauri-signing` 中已配置的密钥材料。私钥和密码不提交、不输出。正式签名不能用无签名产物替代；Tauri 更新签名不等于 Windows Authenticode 代码签名。
@@ -70,6 +72,18 @@ npm run dist
 | 同名 `.exe.sig`、`latest.json`       | 仅正式签名更新构建生成                 |
 
 版本由清单与配置决定，已有安装包不能证明本次构建。直接分发须保留完整目录，不能只取 EXE。缺少 WebView2 的机器首次安装可联网获取。构建成功和本机 smoke 不代替干净 Windows 安装／升级验收；远程发布另按发布流程操作。
+
+## GitHub 检查与缓存
+
+普通 `master` 推送与 PR 并行运行前端和 Java 默认检查，不生成安装包、不启动数据库。需要完整无更新签名验收时，手动运行“检查与 Windows 构建”，选择 `level=full`（默认）；`quick` 仅默认检查。完整模式最多两条主要任务链并行，最终 `checks` 同时要求默认检查和完整构建验收成功。正式签名流程见[发布说明](releasing.md)。
+
+CI 逐次解析官方 Java 21 精确版本、下载地址和摘要，Maven 固定为 3.9.11；工具和下载介质在 `.tools` 内按摘要校验。缓存分为 npm 下载、Maven 下载依赖、JDK／Maven 工具、Rust 依赖编译和四份固定摘要的数据库 ZIP。数据库 ZIP 摘要维护于 `scripts/tool-downloads.json`，来源是已核验的对应版本安装介质；本地已有数据库程序不因普通启动重新下载。
+
+完整模式和版本流程先生成本次运行的公开工具元数据 Artifact，两条并行链使用同一精确 Node 版本与 Java／Maven 下载元数据，避免上游版本在运行中更新造成检查与构建环境不一致。这一步只传递公开版本及摘要，不传递凭据或工具二进制。
+
+缓存不含精简 Java 运行时、工作区应用编译产物、最终安装包、数据库数据目录、凭据、SSL 私钥或用户资料。完整 CI runner 每次重新创建隔离数据库、证书和测试资料。Rust 仍使用 stable，缓存按实际编译器版本隔离；先在 `master` 运行一次完整验收建立缓存基线，工具链或依赖变化后再次刷新。不同标签之间不假设能直接恢复彼此缓存；缓存未命中时正常完整构建。不要把本机遗留的旧 Rust 版本当作 CI 编译器。
+
+缓存损坏时下载介质会重新获取并验证。需要彻底冷启动时，在 GitHub Actions 删除相关缓存后运行完整验收；需要停用缓存时移除对应恢复步骤，不跳过构建或测试。阶段耗时写入 Actions 日志与 Job Summary，实际命中、冷／热运行和限制记入[验证记录](../validation/README.md)。
 
 ## 目录与本地资料
 

@@ -1,0 +1,40 @@
+name: Project Java and Maven caches
+description: Resolve official Java 21 and Maven artifacts and cache only tools and dependencies
+inputs:
+  toolchain-artifact:
+    description: Frozen tool metadata from this workflow run; empty resolves fresh metadata
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      if: inputs.toolchain-artifact != ''
+      with:
+        name: ${{ inputs.toolchain-artifact }}
+        path: .tools/ci
+    - id: tools
+      shell: pwsh
+      env:
+        HAS_MANIFEST: ${{ inputs.toolchain-artifact != '' }}
+      run: |
+        if ($env:HAS_MANIFEST -eq 'true') { ./scripts/ci/resolve-tools.ps1 -ExistingManifest .tools/ci/toolchain.json }
+        else { ./scripts/ci/resolve-tools.ps1 }
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .tools/jdk
+          .tools/jdk.zip
+        key: jdk-v2-${{ runner.os }}-${{ steps.tools.outputs.jdk-key }}-${{ hashFiles('scripts/bootstrap.ps1', 'scripts/common.ps1', 'scripts/ci/resolve-tools.ps1') }}
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .tools/maven
+          .tools/maven.zip
+        key: maven-tool-v2-${{ runner.os }}-${{ steps.tools.outputs.maven-key }}-${{ hashFiles('scripts/bootstrap.ps1', 'scripts/common.ps1') }}
+    - shell: pwsh
+      run: ./scripts/bootstrap.ps1 -Manifest .tools/ci/toolchain.json
+    - uses: actions/cache@v4
+      with:
+        path: .tools/m2
+        key: maven-deps-v2-${{ runner.os }}-java-21-maven-3.9.11-${{ hashFiles('engine/pom.xml') }}
+        restore-keys: maven-deps-v2-${{ runner.os }}-java-21-maven-3.9.11-

@@ -1,0 +1,24 @@
+name: Freeze workflow toolchain
+description: Resolve one Node and Java toolchain for both parallel validation chains
+outputs:
+  node-version:
+    description: Exact Node version
+    value: ${{ steps.node.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 24
+    - id: node
+      shell: pwsh
+      run: '"version=$(node -p process.versions.node)" >> $env:GITHUB_OUTPUT'
+    - shell: pwsh
+      run: ./scripts/ci/resolve-tools.ps1
+    - uses: actions/upload-artifact@v4
+      with:
+        name: toolchain-${{ github.run_attempt }}
+        path: .tools/ci/toolchain.json
+        include-hidden-files: true
+        if-no-files-found: error
+        retention-days: 14

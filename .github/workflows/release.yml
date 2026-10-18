@@ -2,95 +2,88 @@ name: Windows Release 草稿
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+defaults:
+  run:
+    shell: pwsh
 jobs:
-  build:
+  toolchain:
     runs-on: windows-2022
-    timeout-minutes: 120
-    defaults:
-      run:
-        shell: pwsh
+    timeout-minutes: 10
+    outputs:
+      node-version: ${{ steps.tools.outputs.node-version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 限制手动签名来源
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -ne 'refs/heads/master') { throw '手动签名验收只允许 master' }
+      - id: tools
+        uses: ./.github/actions/freeze-tools
+  validation:
+    needs: toolchain
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     env:
-      RELEASE_TAG: ${{ github.ref_name }}
+      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: 验证手动入口与主分支关系
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -ne 'refs/heads/master') { throw '手动签名验收只允许 master' }
+          git merge-base --is-ancestor HEAD origin/master
+          if ($LASTEXITCODE -ne 0) { throw '发布候选不属于 master 历史' }
+      - uses: ./.github/actions/setup-node
         with:
-          node-version: 24
-      - uses: dtolnay/rust-toolchain@stable
+          node-version: ${{ needs.toolchain.outputs.node-version }}
+      - uses: ./.github/actions/setup-java
         with:
-          targets: x86_64-pc-windows-msvc
-      - uses: actions/cache@v4
-        with:
-          path: |
-            .tools/npm-cache
-            .tools/m2
-          key: windows-dependencies-${{ hashFiles('package-lock.json', 'engine/pom.xml') }}
-      - run: npm ci
+          toolchain-artifact: toolchain-${{ github.run_attempt }}
       - run: npm run release:check
-      - run: npm run bootstrap
-      - run: npm run typecheck
-      - run: npm test
-      - name: 验证 Tauri 更新签名密钥
+      - name: 复用同一提交的默认检查
+        id: proof
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) { throw '缺少 TAURI_SIGNING_PRIVATE_KEY' }
-          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD)) { throw '缺少 TAURI_SIGNING_PRIVATE_KEY_PASSWORD' }
-      - name: 完整构建并签名 Tauri 更新包
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run dist
-      - name: MySQL 与 PostgreSQL 完整预览交互
-        run: npm run qa:ui -w desktop -- --multi-database
-      - name: 两种数据库隔离真库与打包客户端验收
-        run: |
-          ./scripts/mysql-test-server.ps1 -Version 5.7.44 -Port 33957
-          ./scripts/mysql-test-server.ps1 -Version 8.0.45 -Port 33980
-          ./scripts/mysql-test-server.ps1 -Version 8.4.8 -Port 33984
-          ./scripts/postgresql-test-server.ps1 -Port 33917
-          ./scripts/mvn.ps1 test '-Ddbaligner.mysql.versions=5.7.44,8.0.45,8.4.8' '-Ddbaligner.postgresql.test=true' '-Ddbaligner.native.smoke=true'
-          if ($LASTEXITCODE -ne 0) { throw '隔离真库或打包客户端验收失败' }
-      - name: 停止项目 MySQL 隔离实例
-        if: always()
-        run: ./scripts/mysql-test-stop.ps1
-      - name: 停止项目 PostgreSQL 隔离实例
-        if: always()
-        run: ./scripts/postgresql-test-stop.ps1
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/evidence.mjs reuse
+      - name: 本次补跑默认检查
+        if: steps.proof.outputs.reused != 'true'
+        run: ./scripts/ci/checks.ps1 -Lane all
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: release-files
-          if-no-files-found: error
-          retention-days: 14
+          name: release-default-checks-${{ github.run_attempt }}
           path: |
-            release/DBAligner-Setup-*-win-x64.exe
-            release/DBAligner-Setup-*-win-x64.exe.sig
-            release/latest.json
-            release/DBAligner-*-win-x64.zip
-            release/SHA256SUMS.txt
-            release/RELEASE_NOTES.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-validation
-          if-no-files-found: error
+            .tools/ci/reuse.json
+            .tools/ci/checks/*.json
+            engine/target/surefire-reports/TEST-*.xml
+          include-hidden-files: true
           retention-days: 14
-          path: |
-            docs/multi-database-ui-qa.json
-            docs/native-client-smoke-result.json
-            docs/postgresql-native-client-smoke.json
-            docs/postgresql-native-client-cached-smoke.json
-            docs/screenshots/react-ant-design/multi-db-*.png
+  build:
+    needs: toolchain
+    uses: ./.github/workflows/full.yml
+    with:
+      signed: true
+      node-version: ${{ needs.toolchain.outputs.node-version }}
+      toolchain-artifact: toolchain-${{ github.run_attempt }}
+      release-tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+    secrets:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
   draft:
-    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [validation, build]
     runs-on: windows-2022
     permissions:
       contents: write
@@ -103,7 +96,6 @@ jobs:
           name: release-files
           path: release
       - name: 创建或更新草稿，禁止覆盖公开版本
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ github.ref_name }}

@@ -6,16 +6,30 @@ GitHub 主仓库为 [zhangxiaowei6/db-aligner](https://github.com/zhangxiaowei6/
 
 ## 日常构建
 
-`master` 推送、PR 和手动触发执行 Windows x64 检查，以及 MySQL／PostgreSQL 的完整浏览器预览交互验收。主分支和手动构建还执行根目录 `npm run dist:unsigned`，启动三个 MySQL 版本和 PostgreSQL 17.x 的项目隔离实例，运行真库与 Tauri 打包客户端验收后生成 Actions Artifact，保留 14 天。Artifact 包含测试用 NSIS 安装包、完整便携 ZIP、摘要与验收报告，不是正式 Release；客户端不会从 Artifact 更新。
+`master` 推送和 PR 执行 Windows x64 轻量检查：前端类型、默认测试、生产构建和版本一致性，与 Java 默认测试并行，最终由 `checks` 汇总。不生成安装包、不运行数据库，不能把主分支通过描述为完整分发包已验收。只有成功的 `master` 推送上传可复用的检查证明，PR 结果不用于发布复用。
 
-工具链为 Node.js 24／npm 11、Windows x64 MSVC Rust、项目 `.tools` 中的 Java 21 和 Maven。根目录完整打包构建 Java、React 与 Tauri 宿主，生成 NSIS 安装包。普通 CI 和本地无签名构建运行 `dist:unsigned`，内部以 `release:files -- -Unsigned` 整理便携包和摘要；标签工作流才从 GitHub Secrets 注入 Tauri 更新签名私钥与密码，缺少任一项即停止签名构建。仅缓存 npm／Maven 下载资料，不缓存运行时、数据库数据目录或凭据。
+手动运行“检查与 Windows 构建”默认 `level=full`，两条主要任务链分别运行默认检查与根目录完整无更新签名打包、浏览器和真库客户端验收；也可选 `quick` 仅运行默认检查。Artifact 保留 14 天，完整模式包含测试用 NSIS 安装包、完整便携 ZIP、摘要与验收报告，不是正式 Release；客户端不会从 Artifact 更新。
+
+工具链为 Node.js 24／npm 11、Windows x64 MSVC Rust、项目 `.tools` 中的 Java 21 和 Maven。根目录完整打包构建 Java、React 与 Tauri 宿主，生成 NSIS 安装包。本地使用 `dist`／`dist:unsigned`，CI 使用 `ci:dist`／`ci:dist:unsigned` 共享完整构建链，默认测试由独立必需任务负责。版本流程仅在签名构建步骤从 GitHub Secrets 注入 Tauri 更新签名私钥与密码，缺少任一项即停止构建。缓存内容和主分支预热见[开发指南](README.md#github-检查与缓存)，不缓存运行时、数据库资料或凭据。
 
 真库使用 `.tools/mysql-test` 中的 5.7.44／8.0.45／8.4.8 和 `.tools/postgresql-test` 中的项目隔离 17.x，分别绑定 `127.0.0.1:33957`、`33980`、`33984`、`33917`，不注册服务。每个工作流在自己的 runner 内串行启动 UI 与真库测试，结束或失败都分别调用两种数据库的项目停止脚本。PostgreSQL 打包客户端验收包含首次驱动下载、重启后缓存复用，以及同一进程内 MySQL／PostgreSQL 双驱动连接。新的原生客户端报告使用 `docs/native-client-smoke-result.json`、`docs/postgresql-native-client-smoke.json` 和 `docs/postgresql-native-client-cached-smoke.json`。报告与多数据库截图保存为独立的验收 Artifact；不会上传测试凭据、SQL 档案或数据库资料。
+
+## 默认检查证明与回退
+
+版本流程的检查确认和正式构建验收并行，创建草稿必须同时等待两条链成功。签名包仍需本次完整构建和验收；只复用默认检查，不复用旧前端、引擎或安装包。
+
+检查证明包含提交 SHA、仓库、运行及重试编号、Windows 环境、检查实现摘要、检查项、测试统计及实际 Node／npm／Java／Maven 版本。只接受 GitHub API 校验过的同仓库 `master` 推送、相同 SHA 的最新运行和当前重试 Artifact；来源、摘要、版本、完整性不匹配均补跑。证明和运行状态不能由页面参数或任意下载地址替代。
+
+若主分支检查仍在运行，最多等待 5 分钟，每 30 秒查询；超时、取消、无记录、Artifact 过期或 API 不可用，在本次版本流程重新执行默认检查。最新匹配运行明确失败时阻止发布，不能使用旧成功记录绕过；需修复或重跑主分支检查。下载证明后再次核对运行重试和终态，运行已变化时不接受旧证明。实际来源或补跑原因写入 Job Summary 和 `release-default-checks` Artifact。
+
+主分支重试应选择重新运行全部任务，以生成同一重试编号的两份检查证据；仅重跑失败任务不能拿旧重试的部分证据拼成新证明。
+
+查询仅使用自动 `GITHUB_TOKEN` 的 `actions: read`，无需个人 Token。手动运行“Windows Release 草稿”只允许 `master`，执行相同签名构建及验收，仅保存 Artifact；创建草稿任务明确限于标签推送，因此手动验收不会创建或修改 Release。
 
 ## 创建版本草稿
 
 1. 同步根 `package.json`、`desktop/package.json`、Tauri 配置与 Cargo 清单、`engine/pom.xml` 的版本，更新 `package-lock.json` 与 `Cargo.lock`，在根 [CHANGELOG.md](../../CHANGELOG.md) 添加对应的 `## X.Y.Z - YYYY-MM-DD` 中文版本记录。运行 `npm run release:check`，核对标签候选版本和当前版本记录唯一、非空。引擎版本由 Maven 资源过滤生成，不手工修改响应字符串。创建标签前确认远端没有同名标签或 Release。
-2. 在 `master` 完成源码、默认测试、界面、三版本 MySQL、PostgreSQL 17.x 真库及打包验证，提交并推送版本变更。
+2. 在 `master` 完成源码与必要本地检查，提交并推送版本变更，确认默认检查通过。发布前通过手动完整模式完成界面、三版本 MySQL、PostgreSQL 17.x 真库与打包验证，同时刷新主分支缓存；主分支轻量检查不能替代这一步。
 3. 从主分支创建并推送新的版本标签。先确认该版本没有标签或公开 Release，命令读取当前清单版本：
 
    ```powershell
@@ -25,7 +39,7 @@ GitHub 主仓库为 [zhangxiaowei6/db-aligner](https://github.com/zhangxiaowei6/
    git push origin "v$taskVersion"
    ```
 
-4. 标签工作流核对标签与版本、主分支祖先关系，完整构建并签名 Tauri 更新包，运行多数据库预览、两种数据库的隔离真库和 Tauri 打包客户端 smoke，再生成 Release 草稿。独立 `release-validation` Artifact 保留该次验收报告和截图 14 天。
+4. 标签工作流核对标签与版本、主分支祖先关系，复用或补跑默认检查；另一条链完整构建并签名 Tauri 更新包，运行多数据库预览、两种数据库的隔离真库和 Tauri 打包客户端 smoke。两条链均成功才生成 Release 草稿。独立 `release-validation` Artifact 保留该次验收报告和截图 14 天。
 5. 核对附件：`DBAligner-Setup-<版本>-win-x64.exe`、同名 `.exe.sig`、`latest.json`、完整的 `DBAligner-<版本>-win-x64.zip`、`RELEASE_NOTES.md`、`SHA256SUMS.txt`。`latest.json` 的 `windows-x86_64` 项必须指向本标签的安装包，并包含该 `.sig` 文件的实际内容。版本说明从本次标签的 `CHANGELOG.md` 对应段落生成，原有中文分类与内容保留，文档链接指向同一版本的源码；Release 正文与该附件一致，附件摘要也纳入清单。完成下节人工验收后，在 GitHub Releases 编辑草稿并发布。
 
 草稿公开前可根据维护者的实际验收确认更新发布说明，并同步 `RELEASE_NOTES.md`、清单中该附件的摘要和源码更新记录；安装包、`.sig`、`latest.json` 和版本标签保持原样。记录修改前后证据，公开后不再覆盖附件。
