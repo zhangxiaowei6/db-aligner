@@ -14,6 +14,43 @@
 
 同名 JSON 与截图保存对应最近一次输出，可能已覆盖，不能当作所有历史运行的独立快照。历史环境和测试计数不作为推荐环境或当前通过结果。
 
+## 2026-12-16 DBAligner 0.1.2 正式发布
+
+本次在[导出表名搜索与已选表筛选](https://github.com/zhangxiaowei6/db-aligner/commit/86951f7fa37ffdd1bd28d1da4f63a85a0dcb49aa)的基础上同步版本和锁文件。发布源码为 [548ab2b](https://github.com/zhangxiaowei6/db-aligner/commit/548ab2b1f59445f12522b1b2f62f2ce65f43f1b9)，版本与附件以 [v0.1.2](https://github.com/zhangxiaowei6/db-aligner/releases/tag/v0.1.2) 为准。
+
+### 本地检查与第一次远端验证
+
+- 本机 Windows 11 x64，Node.js 24.9.0、npm 11.6.0、Temurin 21.0.13.1+2、Maven 3.9.11 和 Chrome 159.0.8154.58。
+  在 0.1.2 清单下运行 `npm run release:check`、`npm run typecheck`、`npm run build`、`npm run format:check` 和 `npm run ci:test` 均通过，CI 策略测试 14 项。Vite 保留主脚本大小提示。
+  `npm run qa:ui -w desktop` 记录 138 条浏览器检查，错误为 0。
+- 首次[主分支检查](https://github.com/zhangxiaowei6/db-aligner/actions/runs/49735643306)和[手动完整检查](https://github.com/zhangxiaowei6/db-aligner/actions/runs/49735706103)使用 `b6979c3`，同一项导出页跨页勾选测试均超过 15 秒上限，未为该提交打标签。
+  测试改用行标签及表头范围定位复选框，避免重复计算整列的可访问名称，并验证部分和全部选中的状态。中间一次局部测试命中组件用于测量的重复控件，限定表头后通过。没有调整超时时间或产品代码。
+- 在修订后的测试上重新执行 `npm run typecheck` 和 `npm test`。前端 26 个文件共 263 项通过，包含导出页 13 项。Java 38 项通过，默认跳过 4 个集成入口。
+
+### GitHub Actions
+
+- 同一提交的[主分支检查](https://github.com/zhangxiaowei6/db-aligner/actions/runs/49737274086)和[手动完整检查](https://github.com/zhangxiaowei6/db-aligner/actions/runs/49738298088)均通过。两份检查证明的环境为 Windows x64、Node.js 24.24.0、npm 11.21.3、Java 21.0.13.1+2、Maven 3.9.11。前端 263 项通过，Java 默认 38 项通过、跳过 4 个集成入口。此前超时的跨页用例在两次远端验证中分别用时 5.223 秒和 5.225 秒。
+- 完整检查另行构建无更新签名包，核对多数据库浏览器报告 8 条检查和 4 组数据库集成测试共 10 项，无失败、错误或跳过。MySQL 8.4.8 原生客户端报告 19 项，PostgreSQL 17.11 首次准备驱动和缓存复用各 23 项。MySQL 集成覆盖 5.7.44、8.0.45 和 8.4.8。
+- [标签签名工作流](https://github.com/zhangxiaowei6/db-aligner/actions/runs/49740001579)使用 Node.js 24.23.0。因 Node.js 版本不同，工作流未复用主分支检查证明，重新运行默认测试并通过。前端 263 项通过，Java 38 项通过、默认跳过 4 个集成入口。
+- 签名构建由本次标签生成新安装包及便携 ZIP。下载并复核 `release-validation` 报告，4 组数据库集成测试共 10 项全部通过，失败、错误、跳过均为 0。多数据库浏览器 8 条、MySQL 客户端 19 项、PostgreSQL 首次准备驱动与缓存复用各 23 项均通过。本次签名针对 Tauri 自动更新。
+
+### 附件与公开验证
+
+- 在本机下载草稿的 6 个附件，核对 GitHub 摘要、`SHA256SUMS.txt` 及由标签更新记录生成的发布说明。使用客户端内置公钥独立验证安装包 Ed25519 签名和签名注释，核对 `latest.json` 的版本、安装包地址及签名。安装包和便携主程序均未做 Windows Authenticode 代码签名。
+- 便携 ZIP 包含 1,218 个条目、1,147 个文件，归档路径与 CRC 检查通过。核对 0.1.2 主程序和引擎、Java 21 运行时及 26 个依赖 JAR 的摘要、MariaDB 驱动及匹配源码、PostgreSQL 许可及驱动目录。未预置可选 PostgreSQL JDBC。
+- 从下载的 ZIP 完整解压，使用独立资料目录执行 `npm run qa:desktop -w desktop`，13 项通过，错误为 0。另在 MySQL 8.4.8 隔离库的 52 张临时表上实测搜索和“已选表”。跨 3 页取消 48 张匹配表后，SQL 预览仍只包含 `shop_order` 和 `sys_users`，与操作前一致。测试库已清理。
+- 经维护者明确确认，本次接受未执行干净 Windows 安装与递增正式版本间实际自动更新的限制。没有进行安装包覆盖升级。北京时间 2026-12-16 15:16:36 公开 Release 并设为 Latest，原有版本保留。
+- 公开后匿名访问 6 个附件均返回 HTTP 200。安装包和 ZIP 的 HEAD 大小、GitHub SHA-256 与下载件一致，4 个小附件按 GET 内容校验 SHA-256。客户端使用的 [Latest 更新清单](https://github.com/zhangxiaowei6/db-aligner/releases/latest/download/latest.json) 和安装包地址也已单独核对。
+
+| 附件                                    |     字节数 | SHA-256                                                            |
+| --------------------------------------- | ---------: | ------------------------------------------------------------------ |
+| `DBAligner-Setup-0.1.2-win-x64.exe`     | 61,302,196 | `f977e98881432b1773f30e07a99b6ce13f7bfd6f61b622b95832d59fc405217c` |
+| `DBAligner-0.1.2-win-x64.zip`           | 67,664,856 | `52b489de7cdb63aac23b89760c5981551f707f8533bf511ef91de0e26f732422` |
+| `DBAligner-Setup-0.1.2-win-x64.exe.sig` |        440 | `4b4977fc744d8a998fc4a43848ce2e32e03e091ed18c304ad9ddf39082fea3e6` |
+| `latest.json`                           |        900 | `5110c081e21f8e4f2fd0a895a7b471fff363cffd0a82598344b0dc4630c18838` |
+| `RELEASE_NOTES.md`                      |        739 | `77a185dea8995184a270ba2bb282bd0bc06494d6a2ccd9ff7d554b99cfe43db5` |
+| `SHA256SUMS.txt`                        |        459 | `8e550f04edba5155c7ee33954dc3969dee0fee1044a89a23d2b2c701c702b236` |
+
 ## 2026-12-16 导出表结构筛选已选表
 
 Windows 11 x64，Node.js 24.9.0、npm 11.6.0、Temurin 21.0.13.1+2、Maven 3.9.11、
