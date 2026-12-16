@@ -137,7 +137,7 @@ describe('manual schema export', () => {
     await userEvent.click(screen.getByRole('button', { name: /全\s*选/ }));
     expect(controller.m.exportTables.filter((t) => t.selected)).toHaveLength(32);
     await userEvent.click(screen.getByTitle('2'));
-    await userEvent.click(screen.getAllByRole('checkbox')[1]);
+    await userEvent.click(screen.getByLabelText('选择表 table_21'));
     expect(controller.m.exportTables.filter((t) => t.selected)).toHaveLength(31);
     expect(controller.m.exportTables.find((t) => t.name === 'table_21')?.selected).toBe(false);
     expect(controller.m.exportTables.slice(0, 20).every((t) => t.selected)).toBe(true);
@@ -164,7 +164,7 @@ describe('manual schema export', () => {
     expect(screen.getByText('sys_dict')).toBeTruthy();
     expect(screen.queryByText('sys_menu')).toBeNull();
     search('订单');
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 门店订单' }));
+    await userEvent.click(screen.getByLabelText('选择表 门店订单'));
     expect(screen.getByText('已选 2 张表')).toBeTruthy();
     expect(screen.getByText('其中 1 张不在搜索结果中')).toBeTruthy();
     expect(requests()).toHaveLength(0);
@@ -186,7 +186,7 @@ describe('manual schema export', () => {
     expect(requests()).toHaveLength(1);
 
     search('sys_dict');
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 sys_dict' }));
+    await userEvent.click(screen.getByLabelText('选择表 sys_dict'));
     expect(controller.m.exportSql).toBe('');
     expect(controller.m.exportTables.filter((t) => t.selected).map((t) => t.name)).toEqual([
       '门店订单',
@@ -204,7 +204,7 @@ describe('manual schema export', () => {
     await userEvent.click(selected);
     expect(screen.getByText('请先在“全部表”中勾选')).toBeTruthy();
     await userEvent.click(screen.getByText('全部表'));
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 dict' }));
+    await userEvent.click(screen.getByLabelText('选择表 dict'));
     await userEvent.click(generate());
     const calls = bridge.invoke.mock.calls.length;
 
@@ -223,7 +223,7 @@ describe('manual schema export', () => {
     expect((save() as HTMLButtonElement).disabled).toBe(false);
     expect(bridge.invoke.mock.calls).toHaveLength(calls);
 
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 dict' }));
+    await userEvent.click(screen.getByLabelText('选择表 dict'));
     expect(screen.queryByText('dict')).toBeNull();
     expect(screen.getByText('请先在“全部表”中勾选')).toBeTruthy();
     expect((save() as HTMLButtonElement).disabled).toBe(true);
@@ -268,10 +268,15 @@ describe('manual schema export', () => {
     });
     expect(screen.getByText('log_0')).toBeTruthy();
     expect(screen.getByText('匹配 32 张')).toBeTruthy();
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 log_0' }));
-    await userEvent.click(screen.getByRole('button', { name: '全选搜索结果' }));
+    const selectMatches = screen.getByLabelText<HTMLInputElement>('选择全部搜索结果', {
+      selector: 'thead input',
+    });
+    fireEvent.click(screen.getByLabelText('选择表 log_0'));
+    expect(selectMatches.indeterminate).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '全选搜索结果' }));
     expect(controller.m.exportTables.every((t) => t.selected)).toBe(true);
-    await userEvent.click(screen.getByRole('checkbox', { name: '选择全部搜索结果' }));
+    expect(selectMatches.checked).toBe(true);
+    fireEvent.click(selectMatches);
     expect(screen.getByText('已选 1 张表')).toBeTruthy();
     await userEvent.click(generate());
     expect(requests()[0][1].tables).toEqual(['login']);
