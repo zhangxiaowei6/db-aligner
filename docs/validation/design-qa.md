@@ -13,6 +13,44 @@
 
 同名截图和报告可被后续验收覆盖，不代表不可变历史快照。此次文档整理没有重新截图或执行界面验收。
 
+## 2026-12-16 导出表结构筛选已选表
+
+在 1488×1056 窗口，搜索框和“全部表／已选表”并排显示。在 1180×760 窗口，
+筛选按钮换到搜索框下方，匹配数、已选总数和结果外的已选数量仍可见。
+在 960 px 单栏布局中也可切换筛选和取消勾选。
+
+浏览器预览中先选中 `sys_dict` 和 3 张订单表，切换到“已选表”并移除 `order_items`。
+再搜索 `order` 后列表显示 2 张，已选总数为 3，其中 1 张不在搜索结果中。
+清空关键词后可以核对全部已选表，切回“全部表”可以继续添加。
+
+- [已选表与表名搜索，浅色最小窗口](../screenshots/react-ant-design/export-selected-minimum-light.png)
+- [已选表与表名搜索，深色最小窗口](../screenshots/react-ant-design/export-selected-minimum-dark.png)
+
+在[便携版已选表清单](../screenshots/react-ant-design/native-export-selected.png)中，
+从 MySQL 8.4.8 隔离库选中 3 张表，在“已选表”下取消 `shop_order_details`。
+搜索 `ORDER` 时只显示 `shop_order`，生成的 SQL 仍包含 `sys_users`。
+清空搜索后两张已选表均可见，右侧预览保持不变。
+
+## 2026-12-15 导出表结构按表名搜索
+
+使用 Chrome 159.0.8154.58 复核生产前端的虚构预览。单表入口预选 `sys_dict`，
+搜索 `order` 命中 3 张表。全选后底部显示已选 4 张，其中 1 张不在搜索结果中。
+用空格切换表头复选框后仅保留 `sys_dict`，清空搜索后可见原勾选。搜索本身保留 SQL，
+改变勾选后旧 SQL 清空。
+
+| 窗口      | 浅色                                                                        | 深色                                                                       |
+| --------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1488×1056 | [导出范围与预览](../screenshots/react-ant-design/export-search-light.png)   | [导出范围与预览](../screenshots/react-ant-design/export-search-dark.png)   |
+| 1180×760  | [最小窗口](../screenshots/react-ant-design/export-search-minimum-light.png) | [最小窗口](../screenshots/react-ant-design/export-search-minimum-dark.png) |
+
+四张截图中搜索框在来源数据库下方，匹配数、总数和搜索结果外的已选数量可读。
+最小窗口内长表名省略，备注列可横向滚动查看，底部操作可达。另用 5,000 张模拟表检查
+无匹配、长关键词、键盘勾选及 960 px 单栏布局。上述检查使用浏览器内存数据。
+
+[Windows 便携版实测](../screenshots/react-ant-design/native-export-search.png)使用隔离的 MySQL 8.4.8。
+输入 `ORDER` 后显示 2 张匹配表，表头呈部分勾选状态。右侧预览包含当前勾选的 `shop_order`
+和此前勾选的 `sys_users`，未选的 `shop_order_details` 没有出现在预览中。
+
 ## 2026-10-18：设置 GitHub 图标与 README 功能预览
 
 使用本次生产前端、Chrome 155.0.8059.84 和内存虚构预览资料复核。设置页在浅色／深色、

@@ -147,6 +147,136 @@ describe('manual schema export', () => {
     expect(requests()[0][1].tables).toEqual(manyRows.map((t) => t.name));
   }, 15000);
 
+  it('searches names locally and keeps selections and generated SQL across searches', async () => {
+    await ready();
+    bridge.invoke.mockResolvedValueOnce([
+      { name: 'sys_dict', comment: '' },
+      { name: 'sys_menu', comment: 'sysdict' },
+      { name: '门店订单', comment: '' },
+    ]);
+    await act(async () => controller.loadExport('source/a', 'sys_dict'));
+    const input = screen.getByRole('textbox', { name: '搜索表名' });
+    const search = (value: string) => fireEvent.change(input, { target: { value } });
+    const loads = () => bridge.invoke.mock.calls.filter(([method]) => method === 'tables.list');
+    const initialLoads = loads().length;
+
+    search('  SYSDICT ');
+    expect(screen.getByText('sys_dict')).toBeTruthy();
+    expect(screen.queryByText('sys_menu')).toBeNull();
+    search('订单');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 门店订单' }));
+    expect(screen.getByText('已选 2 张表')).toBeTruthy();
+    expect(screen.getByText('其中 1 张不在搜索结果中')).toBeTruthy();
+    expect(requests()).toHaveLength(0);
+    await userEvent.click(generate());
+    expect(requests()[0][1].tables).toEqual(['sys_dict', '门店订单']);
+
+    search('no_match');
+    expect(screen.getByText('未找到匹配的表')).toBeTruthy();
+    expect(screen.getByText('其中 2 张不在搜索结果中')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: '全选搜索结果' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    search('');
+    expect(screen.getByText('sys_menu')).toBeTruthy();
+    expect(screen.queryByText(/不在搜索结果中/)).toBeNull();
+    expect(controller.m.exportSql).toBe(sql);
+    expect((save() as HTMLButtonElement).disabled).toBe(false);
+    expect(loads()).toHaveLength(initialLoads);
+    expect(requests()).toHaveLength(1);
+
+    search('sys_dict');
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 sys_dict' }));
+    expect(controller.m.exportSql).toBe('');
+    expect(controller.m.exportTables.filter((t) => t.selected).map((t) => t.name)).toEqual([
+      '门店订单',
+    ]);
+    await act(async () => controller.loadExport('source/b'));
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('menu')).toBeTruthy();
+  });
+
+  it('reviews the selected tables without changing the search, export range or SQL', async () => {
+    await ready();
+    const selected = screen.getByText('已选表');
+    const input = screen.getByRole('textbox', { name: '搜索表名' }) as HTMLInputElement;
+    expect(screen.getByText('dict')).toBeTruthy();
+    await userEvent.click(selected);
+    expect(screen.getByText('请先在“全部表”中勾选')).toBeTruthy();
+    await userEvent.click(screen.getByText('全部表'));
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 dict' }));
+    await userEvent.click(generate());
+    const calls = bridge.invoke.mock.calls.length;
+
+    fireEvent.change(input, { target: { value: 'menu' } });
+    await userEvent.click(selected);
+    expect(input.value).toBe('menu');
+    expect(screen.getByText('未找到匹配的已选表')).toBeTruthy();
+    expect(screen.getByText('其中 1 张不在搜索结果中')).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: '取消选择筛选结果' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    fireEvent.change(input, { target: { value: '' } });
+    expect(screen.getByText('dict')).toBeTruthy();
+    expect(screen.queryByText('menu')).toBeNull();
+    expect(controller.m.exportSql).toBe(sql);
+    expect((save() as HTMLButtonElement).disabled).toBe(false);
+    expect(bridge.invoke.mock.calls).toHaveLength(calls);
+
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 dict' }));
+    expect(screen.queryByText('dict')).toBeNull();
+    expect(screen.getByText('请先在“全部表”中勾选')).toBeTruthy();
+    expect((save() as HTMLButtonElement).disabled).toBe(true);
+    expect((generate() as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => controller.loadExport('source/b'));
+    expect(screen.getByText('dict')).toBeTruthy();
+    expect(screen.getByText('menu')).toBeTruthy();
+  });
+
+  it('resets pagination and removes only matching selected tables across all pages', async () => {
+    await ready();
+    const logs = Array.from({ length: 21 }, (_, i) => ({ name: `log_${i}`, comment: '' }));
+    bridge.invoke.mockResolvedValueOnce([...logs, { name: 'log_skip', comment: '' }, ...rows]);
+    await act(async () => controller.loadExport('source/a'));
+    act(() => controller.selectExport([...logs.map((t) => t.name), 'dict']));
+    await userEvent.click(screen.getByTitle('2'));
+    await userEvent.click(screen.getByText('已选表'));
+    expect(screen.getByText('log_0')).toBeTruthy();
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表名' }), {
+      target: { value: 'log' },
+    });
+    expect(screen.getByText('匹配 21 张')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: '取消选择筛选结果' }));
+    expect(screen.getByText('已选 1 张表')).toBeTruthy();
+    expect(screen.getByText('未找到匹配的已选表')).toBeTruthy();
+    await userEvent.click(generate());
+    expect(requests()[0][1].tables).toEqual(['dict']);
+    await userEvent.click(screen.getByText('全部表'));
+    expect(screen.getByText('匹配 22 张')).toBeTruthy();
+    expect(screen.queryByText('dict')).toBeNull();
+  });
+
+  it('returns to page one and toggles all matching pages without changing hidden selections', async () => {
+    await ready();
+    const matches = Array.from({ length: 32 }, (_, i) => ({ name: `log_${i}`, comment: '' }));
+    bridge.invoke.mockResolvedValueOnce([{ name: 'login', comment: '' }, ...matches]);
+    await act(async () => controller.loadExport('source/a', 'login'));
+    await userEvent.click(screen.getByTitle('2'));
+    expect(screen.queryByText('log_0')).toBeNull();
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索表名' }), {
+      target: { value: 'LOG_' },
+    });
+    expect(screen.getByText('log_0')).toBeTruthy();
+    expect(screen.getByText('匹配 32 张')).toBeTruthy();
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择表 log_0' }));
+    await userEvent.click(screen.getByRole('button', { name: '全选搜索结果' }));
+    expect(controller.m.exportTables.every((t) => t.selected)).toBe(true);
+    await userEvent.click(screen.getByRole('checkbox', { name: '选择全部搜索结果' }));
+    expect(screen.getByText('已选 1 张表')).toBeTruthy();
+    await userEvent.click(generate());
+    expect(requests()[0][1].tables).toEqual(['login']);
+  });
+
   it('only generates on demand, including single-table entry and bulk selection', async () => {
     await ready();
     expect((generate() as HTMLButtonElement).disabled).toBe(true);

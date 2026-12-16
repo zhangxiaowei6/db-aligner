@@ -1,10 +1,22 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { AsyncButton as Button } from '../components/AsyncButton';
-import { Alert, Drawer, Form, Input, InputNumber, Segmented, Select, Space, Spin } from 'antd';
-import { DownloadOutlined, FolderOpenOutlined } from '@ant-design/icons';
+import {
+  Alert,
+  Checkbox,
+  Form,
+  Input,
+  InputNumber,
+  Radio,
+  Segmented,
+  Select,
+  Space,
+  Spin,
+} from 'antd';
+import { DownloadOutlined, FolderOpenOutlined, SearchOutlined } from '@ant-design/icons';
 import { useAppearance } from '../appearance';
 import { useController } from '../controller';
 import { api } from '../api';
-import { dbOptions } from '../model';
+import { dbOptions, type ScopeTableFilter } from '../model';
 import { DataTable, Field, Footer, Panel, SelectionToggle } from '../components/shared';
 import { DatabaseOptionsStatus } from '../components/DatabaseOptionsStatus';
 import SqlView from '../components/SqlView';
@@ -153,7 +165,58 @@ export function SettingsPage() {
 export function ExportPage() {
   const c = useController();
   const { m } = c;
-  const selectedCount = m.exportTables.filter((t) => t.selected).length;
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<ScopeTableFilter>('all');
+  const [page, setPage] = useState(1);
+  const tableList = useRef<HTMLDivElement>(null);
+  const query = search.trim().toLowerCase();
+  const literalUnderscore = query.includes('_');
+  const selectedTables = m.exportTables.filter((t) => t.selected);
+  const selectedOnly = filter === 'selected';
+  const tables = selectedOnly ? selectedTables : m.exportTables;
+  const filtered = query
+    ? tables.filter(({ name }) =>
+        (literalUnderscore ? name : name.replaceAll('_', '')).toLowerCase().includes(query),
+      )
+    : tables;
+  const selectedNames = selectedTables.map((t) => t.name);
+  const selectedCount = selectedNames.length;
+  const selectedInResults = query ? filtered.filter((t) => t.selected).length : selectedCount;
+  const hiddenSelected = selectedCount - selectedInResults;
+  const allSelected = filtered.length > 0 && selectedInResults === filtered.length;
+  const selectionAction = selectedOnly
+    ? '取消选择筛选结果'
+    : query
+      ? allSelected
+        ? '取消选择搜索结果'
+        : '全选搜索结果'
+      : undefined;
+  const emptyText = selectedOnly
+    ? selectedCount
+      ? '未找到匹配的已选表'
+      : '请先在“全部表”中勾选'
+    : query
+      ? '未找到匹配的表'
+      : undefined;
+
+  useLayoutEffect(() => {
+    setSearch('');
+    setFilter('all');
+    setPage(1);
+  }, [m.exportSource, m.exportTables.length]);
+  useLayoutEffect(() => {
+    if (tableList.current) tableList.current.scrollTop = 0;
+  }, [query, filter, page, m.exportSource]);
+
+  function toggleTables(checked: boolean) {
+    const selected = new Set(selectedNames);
+    for (const { name } of filtered) {
+      if (checked) selected.add(name);
+      else selected.delete(name);
+    }
+    c.selectExport([...selected]);
+  }
+
   return (
     <>
       <div className="export-layout">
@@ -171,13 +234,68 @@ export function ExportPage() {
               />
             </Field>
           </Form>
-          <div className="export-table-scroll" tabIndex={0} aria-label="导出表列表">
+          <div className="export-table-filters bottom-gap">
+            <Input
+              aria-label="搜索表名"
+              placeholder="搜索表名"
+              prefix={<SearchOutlined aria-hidden />}
+              suffix={
+                <span className="hint" aria-live="polite">
+                  {query && `匹配 ${filtered.length} 张`}
+                </span>
+              }
+              allowClear
+              disabled={!m.exportTables.length}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Radio.Group
+              aria-label="表筛选"
+              optionType="button"
+              value={filter}
+              disabled={!m.exportTables.length}
+              options={[
+                { label: '全部表', value: 'all' },
+                { label: '已选表', value: 'selected' },
+              ]}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+          <div className="export-table-scroll" ref={tableList} tabIndex={0} aria-label="导出表列表">
             <DataTable
               rowKey="name"
-              dataSource={m.exportTables}
+              dataSource={filtered}
+              locale={
+                emptyText ? { emptyText: <span className="hint">{emptyText}</span> } : undefined
+              }
+              pagination={{
+                current: page,
+                onChange: setPage,
+                defaultPageSize: 20,
+                hideOnSinglePage: filtered.length <= 20,
+                showSizeChanger: true,
+              }}
               rowSelection={{
-                selectedRowKeys: m.exportTables.filter((t) => t.selected).map((t) => t.name),
+                selectedRowKeys: selectedNames,
                 preserveSelectedRowKeys: true,
+                columnTitle: (
+                  <Checkbox
+                    aria-label={
+                      selectedOnly ? '选择全部筛选结果' : query ? '选择全部搜索结果' : '选择全部表'
+                    }
+                    checked={allSelected}
+                    indeterminate={selectedInResults > 0 && !allSelected}
+                    disabled={!filtered.length}
+                    onChange={(e) => toggleTables(e.target.checked)}
+                  />
+                ),
+                getCheckboxProps: (t) => ({ 'aria-label': `选择表 ${t.name}` }),
                 onChange: (keys) => c.selectExport(keys as string[]),
               }}
               columns={[
@@ -188,16 +306,20 @@ export function ExportPage() {
           </div>
           <div className="export-selection-bar">
             <SelectionToggle
-              total={m.exportTables.length}
-              selected={selectedCount}
-              onToggle={(checked) =>
-                c.selectExport(checked ? m.exportTables.map((t) => t.name) : [])
-              }
+              total={filtered.length}
+              selected={selectedInResults}
+              onToggle={toggleTables}
+              title={selectionAction}
             >
-              全选
+              {selectionAction ?? '全选'}
             </SelectionToggle>
-            <span className="hint">已选 {selectedCount} 张表</span>
+            <span className="hint" aria-live="polite">
+              已选 {selectedCount} 张表
+            </span>
           </div>
+          {hiddenSelected > 0 && (
+            <span className="hint">其中 {hiddenSelected} 张不在搜索结果中</span>
+          )}
         </Panel>
         <section className="export-preview-column">
           <Panel title="导出选项">

@@ -1109,6 +1109,29 @@ p {
 .export-preview > .section-heading {
   flex-shrink: 0;
 }
+.export-scope .ant-form-item {
+  margin-bottom: 12px;
+}
+.export-table-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.export-table-filters .ant-input-affix-wrapper {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.export-table-filters .ant-radio-group {
+  display: flex;
+  flex: 1 0 auto;
+}
+.export-table-filters .ant-radio-button-wrapper {
+  flex: 1;
+  padding-inline: 10px;
+  text-align: center;
+  white-space: nowrap;
+}
 .export-table-scroll {
   flex: 1;
   min-height: 0;
@@ -1118,7 +1141,8 @@ p {
 .export-selection-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   padding-top: 12px;
 }
 .export-preview-column {

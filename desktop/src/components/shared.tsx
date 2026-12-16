@@ -24,7 +24,7 @@ export function SelectionToggle({
   onToggle,
   children,
   ...props
-}: Omit<ButtonProps, 'onClick'> & {
+}: Omit<ButtonProps, 'onClick' | 'onToggle'> & {
   total: number;
   selected: number;
   onToggle: (checked: boolean) => void;
@@ -38,8 +38,16 @@ export function SelectionToggle({
       disabled={!total || props.disabled}
       type={checked ? 'primary' : 'default'}
       aria-pressed={checked}
-      icon={checked ? <CheckOutlined /> : partial ? <MinusOutlined /> : undefined}
-      title={partial ? '部分选中，点击全选' : checked ? '点击取消全部选择' : '点击全选'}
+      icon={
+        checked ? (
+          <CheckOutlined aria-hidden />
+        ) : partial ? (
+          <MinusOutlined aria-hidden />
+        ) : undefined
+      }
+      title={
+        props.title ?? (partial ? '部分选中，点击全选' : checked ? '点击取消全部选择' : '点击全选')
+      }
       onClick={() => onToggle(!checked)}
     >
       {children}

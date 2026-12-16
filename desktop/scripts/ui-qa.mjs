@@ -1990,6 +1990,58 @@ async function browserQA() {
           .then((text) => text.includes('DROP TABLE'))),
         'default export includes DROP',
       );
+      const exportSearch = page.getByRole('textbox', { name: '搜索表名', exact: true });
+      await exportSearch.fill('order');
+      await page.getByText('匹配 3 张', { exact: true }).waitFor();
+      await page.getByText('其中 1 张不在搜索结果中', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('checkbox', { name: '选择表 sys_dict' }).count(), 0);
+      assert((await page.locator('.sql-view').innerText()).includes('CREATE TABLE `sys_dict`'));
+      await page.getByRole('button', { name: '全选搜索结果' }).click();
+      await page.getByText('已选 4 张表', { exact: true }).waitFor();
+      assert(!(await page.locator('.sql-view').innerText()).includes('CREATE TABLE'));
+      await page.getByRole('button', { name: /生成预览 SQL/ }).click();
+      await page.waitForFunction(() =>
+        document.querySelector('.sql-view').innerText.includes('CREATE TABLE `order_items`'),
+      );
+      assert((await page.locator('.sql-view').innerText()).includes('CREATE TABLE `sys_dict`'));
+      await page.mouse.move(20, 20);
+      await shot(page, `export-search-${workflowTheme}`);
+      await page.setViewportSize({ width: 1180, height: 760 });
+      await footerCheck(page, `export-search-minimum-${workflowTheme}`);
+      await shot(page, `export-search-minimum-${workflowTheme}`);
+      const selectedTables = page.getByRole('radio', { name: '已选表', exact: true });
+      const allTables = page.getByRole('radio', { name: '全部表', exact: true });
+      assert(await allTables.isChecked());
+      await page.getByText('已选表', { exact: true }).click();
+      assert(await selectedTables.isChecked());
+      assert.equal(await exportSearch.inputValue(), 'order');
+      await page.locator('.export-scope .ant-input-clear-icon').click();
+      assert.equal(await page.locator('.export-table-scroll tr[data-row-key]').count(), 4);
+      assert.equal(await page.getByRole('checkbox', { name: '选择表 sys_user' }).count(), 0);
+      assert((await page.locator('.sql-view').innerText()).includes('CREATE TABLE `sys_dict`'));
+      await page.getByRole('checkbox', { name: '选择表 order_items' }).click();
+      assert.equal(await page.getByRole('checkbox', { name: '选择表 order_items' }).count(), 0);
+      assert(!(await page.locator('.sql-view').innerText()).includes('CREATE TABLE'));
+      await exportSearch.fill('order');
+      await page.getByText('匹配 2 张', { exact: true }).waitFor();
+      await page.mouse.move(20, 20);
+      await shot(page, `export-selected-minimum-${workflowTheme}`);
+      await page.getByRole('checkbox', { name: '选择全部筛选结果' }).press('Space');
+      await page.getByText('已选 1 张表', { exact: true }).waitFor();
+      await page.getByText('未找到匹配的已选表', { exact: true }).waitFor();
+      await page.locator('.export-scope .ant-input-clear-icon').click();
+      assert(await page.getByRole('checkbox', { name: '选择表 sys_dict' }).isChecked());
+      assert.equal(await page.getByText(/不在搜索结果中/).count(), 0);
+      await page.getByText('全部表', { exact: true }).click();
+      assert(await allTables.isChecked());
+      assert.equal(await page.getByRole('checkbox', { name: '选择表 sys_user' }).count(), 1);
+      report.browser.push({ check: 'schema-export-selected-filter', passed: true });
+      await page.setViewportSize({ width: 1488, height: 1056 });
+      await page.getByRole('button', { name: /生成预览 SQL/ }).click();
+      await page.waitForFunction(() =>
+        document.querySelector('.sql-view').innerText.includes('CREATE TABLE `sys_dict`'),
+      );
+      report.browser.push({ check: 'schema-export-search-and-selection', passed: true });
       await page.getByText('包含 DROP TABLE', { exact: true }).click();
       assert(
         !(await page.locator('.sql-view').innerText()).includes('CREATE TABLE'),
